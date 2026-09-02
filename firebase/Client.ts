@@ -17,8 +17,8 @@ const firebaseConfig = {
   measurementId: "G-QVL5B6TZSG",
 };
 
-// Initialize Firebase
-const app = !getApps.length ? initializeApp(firebaseConfig) : getApp();
+// Initialize Firebase (reuse the existing app on hot reload / re-import)
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
 export const auth = getAuth(app);
 export const db = getFirestore(app);

@@ -1,4 +1,3 @@
-/* eslint-disable react-hooks/rules-of-hooks */
 /* eslint-disable @next/next/no-img-element */
 'use client';
 
@@ -7,19 +6,25 @@ import { Button } from '@/components/ui/button';
 import Loader from '@/components/ui/Loading';
 import { auth } from '@/firebase/Client';
 import { signOut } from '@/lib/actions/auth.action';
-import { onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { IoMdExit } from 'react-icons/io';
 
 const ProfileCard = () => {
-  const [user, setUser] = useState<any>(null);
+  // Every hook must run on every render — nothing above this block may
+  // return early, or React sees a different hook count between renders.
+  const router = useRouter();
+  const [user, setUser] = useState<FirebaseUser | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
   const [avatarSeed, setAvatarSeed] = useState<string>('');
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      setUser(firebaseUser);
+      setIsLoading(false);
+
       if (firebaseUser) {
-        setUser(firebaseUser);
         setAvatarSeed(`user-${Math.floor(Math.random() * 1000)}`);
       }
     });
@@ -27,16 +32,18 @@ const ProfileCard = () => {
     return () => unsubscribe();
   }, []);
 
-  if (!user)
-    return (
-      <>
-        <div className='top-50% '>
-          <Loader />
-        </div>
-      </>
-    );
+  useEffect(() => {
+    // This route sits outside the (root) group, so it has no server-side
+    // auth guard of its own.
+    if (!isLoading && !user) router.replace('/sign-in');
+  }, [isLoading, user, router]);
 
-  const router = useRouter();
+  if (isLoading || !user)
+    return (
+      <div className='top-50% '>
+        <Loader />
+      </div>
+    );
 
   return (
     <div

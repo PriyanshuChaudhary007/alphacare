@@ -10,7 +10,6 @@ const InterviewCard = async ({
   userId,
   role,
   type,
-  techstack,
   createdAt,
 }: InterviewCardProps) => {
   const feedback =
@@ -64,7 +63,7 @@ const InterviewCard = async ({
 
             <div className='flex flex-row gap-2 items-center mt-3'>
               <Image src='/star.svg' alt='star' width={22} height={22} />
-              <p>{feedback?.totalScore || '---' / 100}</p>
+              <p>{feedback?.totalScore ?? '---'}/100</p>
             </div>
           </div>
 

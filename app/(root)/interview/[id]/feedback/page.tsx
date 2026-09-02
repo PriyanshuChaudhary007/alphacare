@@ -13,24 +13,25 @@ import { redirect } from 'next/navigation';
 const page = async ({ params }: RouteParams) => {
   const { id } = await params;
   const user = await getCurrentUser();
+  if (!user) redirect('/sign-in');
 
   const interview = await getInterviewsById(id);
   if (!interview) redirect('/');
   const feedback = await getFeedbackByInterviewId({
     interviewId: id,
-    userId: user?.id!,
+    userId: user.id,
   });
-
-  console.log('feedback', feedback);
 
   return (
     <>
       <section className='section-feedback'>
         <div className='flex justify-center items-center'>
-          <DownloadFeedbackPDF
-            interviewTitle={interview.role}
-            feedback={feedback}
-          />
+          {feedback && (
+            <DownloadFeedbackPDF
+              interviewTitle={interview.role}
+              feedback={feedback}
+            />
+          )}
         </div>
         <div className='flex flex-row justify-center'>
           <h1 className='text-4xl font-semibold'>
@@ -46,7 +47,7 @@ const page = async ({ params }: RouteParams) => {
               <p>
                 Overall Impression:{' '}
                 <span className='text-primary-200 font-bold'>
-                  {feedback?.totalScore}
+                  {feedback?.totalScore ?? '---'}
                 </span>
                 /100
               </p>

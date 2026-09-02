@@ -1,13 +1,16 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  eslint: {
-    ignoreDuringBuilds: true,
+  images: {
+    remotePatterns: [
+      { protocol: "https", hostname: "api.dicebear.com" },
+      { protocol: "https", hostname: "cdn.jsdelivr.net" },
+    ],
   },
-  typescript: {
-    ignoreBuildErrors: true,
+  compiler: {
+    // Required for styled-components to render correctly during SSR
+    styledComponents: true,
   },
-  /* config options here */
 };
 
 export default nextConfig;

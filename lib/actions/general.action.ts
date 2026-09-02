@@ -5,6 +5,7 @@ import { generateObject } from "ai";
 
 import { feedbackSchema } from "@/constants";
 import { db } from "@/firebase/admin";
+import { GEMINI_MODEL } from "@/lib/gemini";
 
 //get all interview by searchind for userid
 export async function getInterviewsByUserId(
@@ -28,29 +29,39 @@ export async function getLatestInterviews(
 ): Promise<Interview[] | null> {
   const { userId, limit = 20 } = params;
 
+  // Firestore requires the first orderBy to match an inequality filter's field,
+  // so `userId != current user` is applied in memory instead of in the query.
+  // Over-fetch so filtering out our own interviews still leaves a full page.
   const interviews = await db
     .collection("interviews")
-    .orderBy("createdAt", "desc")
     .where("finalized", "==", true)
-    .where("userId", "!=", userId)
-    .limit(limit)
+    .orderBy("createdAt", "desc")
+    .limit(limit * 2)
     .get();
 
-  return interviews.docs.map((doc) => ({
-    id: doc.id,
-    ...doc.data(),
-  })) as Interview[];
+  return interviews.docs
+    .map((doc) => ({
+      id: doc.id,
+      ...doc.data(),
+    }))
+    .filter((interview) => (interview as Interview).userId !== userId)
+    .slice(0, limit) as Interview[];
 }
 
 //fetch interview details
 export async function getInterviewsById(id: string): Promise<Interview | null> {
-  const interviews = await db.collection("interviews").doc(id).get();
+  const interview = await db.collection("interviews").doc(id).get();
 
-  return interviews.data() as Interview | null;
+  if (!interview.exists) return null;
+
+  return {
+    id: interview.id,
+    ...interview.data(),
+  } as Interview;
 }
 
 export async function createFeedback(params: CreateFeedbackParams) {
-  const { interviewId, userId, transcript } = params;
+  const { interviewId, userId, transcript, feedbackId } = params;
 
   try {
     const formattedTranscript = transcript
@@ -69,7 +80,7 @@ export async function createFeedback(params: CreateFeedbackParams) {
         finalAssessment,
       },
     } = await generateObject({
-      model: google("gemini-2.0-flash-001", {
+      model: google(GEMINI_MODEL, {
         structuredOutputs: false,
       }),
       schema: feedbackSchema,
@@ -101,7 +112,7 @@ export async function createFeedback(params: CreateFeedbackParams) {
         "You are a professional AI consultant doctor analyzing a Health checkup. Your task is to evaluate the candidate based on structured categories and give recommended precautions and medicines. Be thorough and detailed in your analysis. Don't be lenient with the candidate. If there are mistakes or areas for improvement, point them out.",
     });
 
-    const feedback = await db.collection("feedback").add({
+    const feedbackData = {
       interviewId,
       userId,
       totalScore,
@@ -110,11 +121,27 @@ export async function createFeedback(params: CreateFeedbackParams) {
       areasForImprovement,
       finalAssessment,
       createdAt: new Date().toISOString(),
-    });
+    };
+
+    // One feedback document per (interview, user): overwrite rather than
+    // accumulating a new document every time a checkup is retaken.
+    const existing = feedbackId
+      ? db.collection("feedback").doc(feedbackId)
+      : (
+          await db
+            .collection("feedback")
+            .where("interviewId", "==", interviewId)
+            .where("userId", "==", userId)
+            .limit(1)
+            .get()
+        ).docs[0]?.ref;
+
+    const feedbackRef = existing ?? db.collection("feedback").doc();
+    await feedbackRef.set(feedbackData);
 
     return {
       success: true,
-      feedbackId: feedback.id,
+      feedbackId: feedbackRef.id,
     };
   } catch (error) {
     console.log("Error Saving Feedback", error);

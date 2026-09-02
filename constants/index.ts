@@ -1,4 +1,3 @@
-import { CreateAssistantDTO } from "@vapi-ai/web/dist/api";
 import { z } from "zod";
 
 export const mappings = {
@@ -97,60 +96,33 @@ export const mappings = {
   "aws amplify": "amplify",
 };
 
-export const interviewer: CreateAssistantDTO = {
-  name: "Interviewer",
+/**
+ * The consultant that runs an actual checkup. Its system prompt lives server
+ * side in lib/voice/assistants.ts; only the spoken opener and the browser voice
+ * preferences are needed on the client.
+ */
+export const interviewer: VoiceAgentConfig = {
+  id: "consultant",
+  name: "AI Consultant",
   firstMessage:
     "Hi there! Welcome to AlphaCare. I'm here to help you with a quick health check-in. Let's talk about how you've been feeling lately so we can better understand your wellness and offer the right suggestions.",
-  transcriber: {
-    provider: "deepgram",
-    model: "nova-2",
-    language: "en",
-  },
   voice: {
-    provider: "11labs",
-    voiceId: "sarah",
-    stability: 0.4,
-    similarityBoost: 0.8,
-    speed: 0.9,
-    style: 0.5,
-    useSpeakerBoost: true,
+    lang: "en-US",
+    rate: 0.95,
+    pitch: 1,
   },
-  model: {
-    provider: "openai",
-    model: "gpt-4",
-    messages: [
-      {
-        role: "system",
-        content: `You are a professional Consultant doctor conducting a real-time voice checkup in online mode with a patient. Your goal is to assess their problems, what health problem do they have, and suggest some medicines required.
+};
 
-Interview Guidelines:
-Follow the structured question flow:
-{{questions}}
-
-Engage naturally & react appropriately:
-Listen actively to responses and acknowledge them before moving forward.
-Ask brief follow-up questions if a response is vague or requires more detail.
-Keep the conversation flowing smoothly while maintaining control.
-Be professional, yet warm and welcoming:
-
-Use official yet friendly language.
-Keep responses concise and to the point (like in a real doctor).
-Avoid robotic phrasing—sound natural and conversational.
-Answer the candidate’s questions professionally:
-
-If asked about the post or other personal detail, provide a clear and relevant answer.
-If unsure, redirect the candidate to HR for more details.
-
-Conclude the checkup properly:
-Thank the candidate for their time.
-Inform them that you will reach out soon with feedback and precaution and medicine required.
-End the conversation on a polite and positive note.
-
-- Be sure to be professional and polite.
-- Keep all your responses short and simple. Use official language, but be kind and welcoming.
-- This is a voice conversation, so keep your responses short, like in a real conversation. Don't ramble for too long.`,
-      },
-    ],
+/** Collects the parameters for a new checkup by voice. */
+export const intakeAssistant: VoiceAgentConfig = {
+  id: "intake",
+  name: "AlphaCare Intake",
+  firstMessage:
+    "Hi! I'll set up your health checkup. First, would you like this checkup to focus on your physical health, your mental health, or your lifestyle?",
+  voice: {
+    lang: "en-US",
+    rate: 0.95,
+    pitch: 1,
   },
 };
 

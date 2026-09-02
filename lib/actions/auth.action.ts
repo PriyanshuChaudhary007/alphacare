@@ -80,6 +80,11 @@ export async function signIn(params: SignInParams) {
       };
 
     await setSessionCookie(idToken);
+
+    return {
+      success: true,
+      message: "Signed in successfully.",
+    };
   } catch (error: any) {
     console.log("Error", error);
 
@@ -152,18 +157,16 @@ export async function deleteUser() {
       .where("userId", "==", uid)
       .get();
 
-    feedbackSnapshot.forEach((doc) => {
-      doc.ref.delete();
-    });
-
     const interviewSnapshot = await db
       .collection("interviews")
       .where("userId", "==", uid)
       .get();
 
-    interviewSnapshot.forEach((doc) => {
-      doc.ref.delete();
-    });
+    // Batch the deletes so they are awaited and fail loudly
+    const batch = db.batch();
+    feedbackSnapshot.forEach((doc) => batch.delete(doc.ref));
+    interviewSnapshot.forEach((doc) => batch.delete(doc.ref));
+    await batch.commit();
 
     // 2. Delete the Firebase Auth user
     await auth.deleteUser(uid);

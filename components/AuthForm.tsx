@@ -24,7 +24,8 @@ const authFormSchema = (type: FormType) => {
   return z.object({
     name: type === 'sign-up' ? z.string().min(3) : z.string().optional(),
     email: z.string().email(),
-    password: z.string().min(3),
+    // Firebase Auth rejects anything shorter than 6 characters
+    password: z.string().min(6, 'Password must be at least 6 characters'),
   });
 };
 
@@ -81,10 +82,15 @@ const AuthForm = ({ type }: { type: FormType }) => {
           return;
         }
 
-        await signIn({
+        const result = await signIn({
           email,
           idToken,
         });
+
+        if (!result.success) {
+          toast.error(result.message);
+          return;
+        }
 
         toast.success('Signed in successfully.');
         router.push('/');
@@ -148,7 +154,7 @@ const AuthForm = ({ type }: { type: FormType }) => {
           {isSignIn ? 'No account yet?' : 'Have an account already?'}
           <Link
             href={!isSignIn ? '/sign-in' : '/sign-up'}
-            className='font-bold text-user-primary ml-1'
+            className='font-bold text-primary-200 ml-1'
           >
             {!isSignIn ? 'Sign In' : 'Sign Up'}
           </Link>

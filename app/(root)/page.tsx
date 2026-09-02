@@ -8,17 +8,22 @@ import {
   getInterviewsByUserId,
   getLatestInterviews,
 } from '@/lib/actions/general.action';
+import { redirect } from 'next/navigation';
 
 const page = async () => {
   const user = await getCurrentUser();
 
+  // The layout also guards this, but layouts and pages render in parallel,
+  // so the page must not assume a signed-in user.
+  if (!user) redirect('/sign-in');
+
   const [userInterviews, latestInterviews] = await Promise.all([
-    getInterviewsByUserId(user?.id!),
-    getLatestInterviews({ userId: user?.id! }),
+    getInterviewsByUserId(user.id),
+    getLatestInterviews({ userId: user.id }),
   ]);
 
-  const hasPastInterviews = userInterviews?.length! > 0;
-  const hasUpcomingInterviews = latestInterviews?.length! > 0;
+  const hasPastInterviews = (userInterviews?.length ?? 0) > 0;
+  const hasUpcomingInterviews = (latestInterviews?.length ?? 0) > 0;
 
   return (
     <>

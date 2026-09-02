@@ -1,13 +1,15 @@
 /* eslint-disable @next/next/no-img-element */
 'use client';
 
-import { interviewer } from '@/constants';
+import { interviewer, intakeAssistant } from '@/constants';
+import { createCheckupFromTranscript } from '@/lib/actions/checkup.action';
 import { createFeedback } from '@/lib/actions/general.action';
 import { cn } from '@/lib/utils';
-import { vapi } from '@/lib/vapi.sdk';
+import { voiceAgent } from '@/lib/voice/voice-agent';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
 
 enum CallStatus {
   INACTIVE = 'INACTIVE',
@@ -16,10 +18,7 @@ enum CallStatus {
   FINISHED = 'FINISHED',
 }
 
-interface SavedMessage {
-  role: 'user' | 'assistant' | 'system';
-  content: string;
-}
+type SavedMessage = VoiceMessage;
 
 const Agent = ({
   userName,
@@ -32,11 +31,18 @@ const Agent = ({
   const [isSpeaking, setIsSpeaking] = useState(false);
 
   const [callStatus, setCallStatus] = useState<CallStatus>(CallStatus.INACTIVE);
-  // Replace with actual call status
-  // Replace with actual speaking state
 
   const [messages, setMessages] = useState<SavedMessage[]>([]);
-  // Replace with actual messages
+
+  // Latest transcript, readable from the finish effect without making the
+  // effect depend on (and re-run for) every new message.
+  const messagesRef = useRef<SavedMessage[]>([]);
+  const hasSubmitted = useRef(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   useEffect(() => {
     const onCallStart = () => {
@@ -46,40 +52,42 @@ const Agent = ({
       setCallStatus(CallStatus.FINISHED);
     };
 
-    const onMessage = (message: Message) => {
-      if (message.type === 'transcript' && message.transcriptType === 'final') {
-        const newMessage = { role: message.role, content: message.transcript };
-
-        setMessages((prev) => [...prev, newMessage]);
-      }
+    const onMessage = (message: VoiceMessage) => {
+      setMessages((prev) => [...prev, message]);
     };
 
     const onSpeechStart = () => setIsSpeaking(true);
     const onSpeechEnd = () => setIsSpeaking(false);
-    const onError = (error: Error) => console.log('Error:', error);
 
-    vapi.on('call-start', onCallStart);
-    vapi.on('call-end', onCallEnd);
-    vapi.on('message', onMessage);
-    vapi.on('speech-start', onSpeechStart);
-    vapi.on('speech-end', onSpeechEnd);
-    vapi.on('error', onError);
+    const onError = (error: Error) => {
+      // The agent only emits this once the call is already torn down and the mic
+      // released, so there is nothing to stop here — just report it and let the
+      // user start again. Recoverable hiccups never reach this handler.
+      toast.error(error.message);
+      setCallStatus(CallStatus.INACTIVE);
+    };
+
+    voiceAgent.on('call-start', onCallStart);
+    voiceAgent.on('call-end', onCallEnd);
+    voiceAgent.on('message', onMessage);
+    voiceAgent.on('speech-start', onSpeechStart);
+    voiceAgent.on('speech-end', onSpeechEnd);
+    voiceAgent.on('error', onError);
 
     return () => {
-      vapi.off('call-start', onCallStart);
-      vapi.off('call-end', onCallEnd);
-      vapi.off('message', onMessage);
-      vapi.off('speech-start', onSpeechStart);
-      vapi.off('speech-end', onSpeechEnd);
-      vapi.off('error', onError);
+      voiceAgent.off('call-start', onCallStart);
+      voiceAgent.off('call-end', onCallEnd);
+      voiceAgent.off('message', onMessage);
+      voiceAgent.off('speech-start', onSpeechStart);
+      voiceAgent.off('speech-end', onSpeechEnd);
+      voiceAgent.off('error', onError);
+
+      // Leaving the page must not leave the mic open or a reply half-spoken.
+      voiceAgent.stop();
     };
   }, []);
 
   const handleGenerateFeedback = async (messages: SavedMessage[]) => {
-    console.log('Generating feedback here');
-
-    //Create a server action that Generate feedback and save it to the database
-
     const { success, feedbackId: id } = await createFeedback({
       interviewId: interviewId!,
       userId: userId!,
@@ -88,65 +96,74 @@ const Agent = ({
     if (success && id) {
       router.push(`/interview/${interviewId}/feedback/`);
     } else {
-      console.log('Error saving feedback');
+      toast.error('Your feedback could not be saved.');
       router.push('/');
     }
   };
 
-  useEffect(() => {
-    if (callStatus === CallStatus.FINISHED) {
-      if (type === 'generate') {
-        router.push('/');
-      } else {
-        handleGenerateFeedback(messages);
-      }
+  /**
+   * Builds the checkup from the intake conversation. The hosted Vapi workflow
+   * used to do this itself; now the transcript is read on the server instead.
+   */
+  const handleGenerateCheckup = async (messages: SavedMessage[]) => {
+    const result = await createCheckupFromTranscript(messages);
+
+    if (result.success) {
+      toast.success('Your checkup is ready.');
+    } else {
+      toast.error(result.message ?? 'Your checkup could not be created.');
     }
-  }, [messages, callStatus, type, userId]);
 
-  const workflowId = process.env.NEXT_PUBLIC_VAPI_WORKFLOW_ID;
-  // console.log("Workflow ID:", workflowId);
-  // console.log("User:", userName, userId);
+    router.push('/');
+  };
 
-  if (!workflowId) {
-    alert('Workflow ID is missing. Check your .env.local file.');
-    return;
-  }
+  useEffect(() => {
+    if (callStatus !== CallStatus.FINISHED) return;
+
+    // Guard against the effect re-running as trailing messages arrive, which
+    // would otherwise submit twice and create a duplicate document.
+    if (hasSubmitted.current) return;
+    hasSubmitted.current = true;
+
+    setIsSubmitting(true);
+
+    const transcript = messagesRef.current;
+    const work =
+      type === 'generate'
+        ? handleGenerateCheckup(transcript)
+        : handleGenerateFeedback(transcript);
+
+    work.finally(() => setIsSubmitting(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [callStatus, type]);
 
   const handleCall = async () => {
+    // Allow a second call after one has already finished on this screen.
+    hasSubmitted.current = false;
+    setMessages([]);
     setCallStatus(CallStatus.CONNECTING);
 
     if (type === 'generate') {
-      await vapi.start(workflowId, {
-        variableValues: {
-          username: userName,
-          userid: userId,
-        },
+      await voiceAgent.start(intakeAssistant, {
+        variableValues: { username: userName },
       });
-    } else {
-      let formattedQuestions = '';
-      if (questions) {
-        formattedQuestions = questions
-          .map((question) => `${question}`)
-          .join('\n');
-      }
-
-      await vapi.start(interviewer, {
-        variableValues: {
-          questions: formattedQuestions,
-        },
-      });
+      return;
     }
+
+    await voiceAgent.start(interviewer, {
+      variableValues: { questions: (questions ?? []).join('\n') },
+    });
   };
-  const handleDisconnect = async () => {
-    setCallStatus(CallStatus.FINISHED);
-    vapi.stop();
-  };
+
+  // stop() emits 'call-end', which is what moves the UI to FINISHED.
+  const handleDisconnect = () => voiceAgent.stop();
 
   const latestMessage = messages[messages.length - 1]?.content;
   const isCallInactiveOrFinished =
     callStatus === CallStatus.INACTIVE || callStatus === CallStatus.FINISHED;
 
-  const seed = Math.random().toString();
+  // Keyed on the user so the avatar doesn't change on every re-render.
+  const seed = useMemo(() => userId ?? userName, [userId, userName]);
 
   return (
     <>
@@ -155,7 +172,7 @@ const Agent = ({
           <div className='avatar'>
             <Image
               src='/ai-avatar.png'
-              alt='vapi'
+              alt='AI Consultant'
               width={65}
               height={65}
               className='object-cover'
@@ -198,19 +215,30 @@ const Agent = ({
       )}
 
       <div className='w-full flex justify-center mt-5'>
-        {callStatus !== 'ACTIVE' ? (
-          <button className='btn-call' onClick={handleCall}>
+        {callStatus !== CallStatus.ACTIVE ? (
+          <button
+            className='btn-call'
+            onClick={handleCall}
+            disabled={isSubmitting || callStatus === CallStatus.CONNECTING}
+          >
             <span
               className={cn(
                 'absolute animate-ping rounded-full opacity-75',
-                callStatus !== 'CONNECTING' && 'hidden'
+                callStatus !== CallStatus.CONNECTING && 'hidden'
               )}
             />
-            <span>{isCallInactiveOrFinished ? 'Call' : '. . .'}</span>
+            <span>
+              {isSubmitting
+                ? type === 'generate'
+                  ? 'Preparing...'
+                  : 'Saving...'
+                : isCallInactiveOrFinished
+                ? 'Call'
+                : '. . .'}
+            </span>
           </button>
         ) : (
-          <button className='btn-disconnect ' onClick={handleDisconnect}>
-            {' '}
+          <button className='btn-disconnect' onClick={handleDisconnect}>
             END
           </button>
         )}

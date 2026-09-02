@@ -6,24 +6,10 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ReactNode } from 'react';
 
-import { getCurrentUser, isAuthenticated } from '@/lib/actions/auth.action';
-
+import { isAuthenticated } from '@/lib/actions/auth.action';
 const Layout = async ({ children }: { children: ReactNode }) => {
   const isUserAuthenticated = await isAuthenticated();
   if (!isUserAuthenticated) redirect('/sign-in');
-
-  const user = await getCurrentUser();
-
-  function initial(fullName?: string): string {
-    if (!fullName) return 'K';
-
-    const names = fullName.trim().split(' ');
-    if (names.length >= 2) {
-      return names[0][0].toUpperCase() + names[1][0].toUpperCase();
-    } else {
-      return names[0].slice(0, 2).toUpperCase();
-    }
-  }
 
   return (
     <div className='root-layout'>
@@ -61,7 +47,7 @@ const Layout = async ({ children }: { children: ReactNode }) => {
             <p className='text-sm text-gray-400'>
               Email:{' '}
               <a
-                href='mailto:support@aitern.com'
+                href='mailto:support@alpha-care.com'
                 className='text-primary-500 hover:underline'
               >
                 support@alpha-care.com
@@ -83,18 +69,13 @@ const Layout = async ({ children }: { children: ReactNode }) => {
                 </Link>
               </li>
               <li>
-                <Link href='/interviews' className='hover:text-primary'>
-                  My Interviews
+                <Link href='/interview' className='hover:text-primary'>
+                  New Checkup
                 </Link>
               </li>
               <li>
-                <Link href='/about' className='hover:text-primary'>
-                  About
-                </Link>
-              </li>
-              <li>
-                <Link href='/contact' className='hover:text-primary'>
-                  Contact
+                <Link href='/myprofile' className='hover:text-primary'>
+                  My Profile
                 </Link>
               </li>
             </ul>
