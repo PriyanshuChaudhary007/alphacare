@@ -1,6 +1,7 @@
 import Dropdown from '@/components/ui/Dropdown';
 import { Separator } from '@/components/ui/separator';
-import { Facebook, Github, Instagram, Linkedin, Twitter } from 'lucide-react';
+import { owner } from '@/constants/profile';
+import { Github, Linkedin, Mail, Phone } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -14,9 +15,12 @@ const Layout = async ({ children }: { children: ReactNode }) => {
   return (
     <div className='root-layout'>
       {/* Navbar */}
-      <nav className='flex items-center justify-between px-6 py-4 shadow-sm'>
-        <Link href='/' className='flex items-center gap-2'>
-          <Image src='/logo.svg' alt='MockMate Logo' width={38} height={32} />
+      <nav className='sticky top-0 z-40 flex items-center justify-between rounded-b-2xl border-b border-light-600/20 bg-dark-100/70 px-6 py-4 shadow-sm backdrop-blur'>
+        <Link
+          href='/'
+          className='flex items-center gap-2 transition-opacity hover:opacity-80'
+        >
+          <Image src='/logo.svg' alt='Alpha-Care logo' width={38} height={32} />
           <h2 className='text-xl font-semibold text-primary'>Alpha-Care</h2>
         </Link>
 
@@ -47,16 +51,22 @@ const Layout = async ({ children }: { children: ReactNode }) => {
             <p className='text-sm text-gray-400'>
               Email:{' '}
               <a
-                href='mailto:support@alpha-care.com'
-                className='text-primary-500 hover:underline'
+                href={`mailto:${owner.email}`}
+                className='text-primary-500 transition-colors hover:text-primary-200 hover:underline'
               >
-                support@alpha-care.com
+                {owner.email}
               </a>
             </p>
-            <p className='text-sm text-gray-400'>Phone: +91 98765 43210</p>
             <p className='text-sm text-gray-400'>
-              Gautam Buddha University, Greater Noida
+              Phone:{' '}
+              <a
+                href={owner.phoneHref}
+                className='text-primary-500 transition-colors hover:text-primary-200 hover:underline'
+              >
+                {owner.phone}
+              </a>
             </p>
+            <p className='text-sm text-gray-400'>{owner.location}</p>
           </div>
 
           {/* Navigation Links */}
@@ -64,17 +74,26 @@ const Layout = async ({ children }: { children: ReactNode }) => {
             <h4 className='text-xl font-bold mb-4 text-white'>Quick Links</h4>
             <ul className='space-y-2 text-sm'>
               <li>
-                <Link href='/' className='hover:text-primary'>
+                <Link
+                  href='/'
+                  className='inline-block transition-all hover:translate-x-1 hover:text-primary-200'
+                >
                   Home
                 </Link>
               </li>
               <li>
-                <Link href='/interview' className='hover:text-primary'>
+                <Link
+                  href='/interview'
+                  className='inline-block transition-all hover:translate-x-1 hover:text-primary-200'
+                >
                   New Checkup
                 </Link>
               </li>
               <li>
-                <Link href='/myprofile' className='hover:text-primary'>
+                <Link
+                  href='/myprofile'
+                  className='inline-block transition-all hover:translate-x-1 hover:text-primary-200'
+                >
                   My Profile
                 </Link>
               </li>
@@ -83,44 +102,30 @@ const Layout = async ({ children }: { children: ReactNode }) => {
 
           {/* Social Media */}
           <div>
-            <h4 className='text-xl font-bold mb-4 text-white'>Follow Us</h4>
+            <h4 className='text-xl font-bold mb-4 text-white'>Get in touch</h4>
             <div className='flex gap-4'>
-              <Link
-                href='https://github.com'
-                target='_blank'
-                className='hover:text-primary transform translate-y-0 hover:-translate-y-1 transition-all duration-200'
-              >
-                <Github size={22} />
-              </Link>
-              <Link
-                href='https://twitter.com'
-                target='_blank'
-                className='hover:text-primary transform translate-y-0 hover:-translate-y-1 transition-all duration-200'
-              >
-                <Twitter size={22} />
-              </Link>
-              <Link
-                href='https://instagram.com'
-                target='_blank'
-                className='hover:text-primary transform translate-y-0 hover:-translate-y-1 transition-all duration-200'
-              >
-                <Instagram size={22} />
-              </Link>
-              <Link
-                href='https://linkedin.com'
-                target='_blank'
-                className='hover:text-primary transform translate-y-0 hover:-translate-y-1 transition-all duration-200'
-              >
-                <Linkedin size={22} />
-              </Link>
-              <Link
-                href='https://facebook.com'
-                target='_blank'
-                className='hover:text-primary transform translate-y-0 hover:-translate-y-1 transition-all duration-200'
-              >
-                <Facebook size={22} />
-              </Link>
+              {[
+                { href: owner.github, label: 'GitHub', Icon: Github },
+                { href: owner.linkedin, label: 'LinkedIn', Icon: Linkedin },
+                { href: owner.phoneHref, label: 'Call', Icon: Phone },
+                { href: `mailto:${owner.email}`, label: 'Email', Icon: Mail },
+              ].map(({ href, label, Icon }) => (
+                <Link
+                  key={label}
+                  href={href}
+                  target={href.startsWith('http') ? '_blank' : undefined}
+                  rel={href.startsWith('http') ? 'noreferrer' : undefined}
+                  aria-label={label}
+                  title={label}
+                  className='rounded-full border border-gray-700 p-2 transition-all duration-200 hover:-translate-y-1 hover:border-primary-200 hover:text-primary-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-200'
+                >
+                  <Icon size={20} />
+                </Link>
+              ))}
             </div>
+            <p className='mt-4 text-sm text-gray-400'>
+              {owner.linkedinHandle} · {owner.githubHandle}
+            </p>
           </div>
         </div>
 
@@ -130,10 +135,12 @@ const Layout = async ({ children }: { children: ReactNode }) => {
           © {new Date().getFullYear()} Alpha-Care. All rights reserved. Built
           with ❤️ by{' '}
           <a
-            href='mailto: kunalsingh203001@gmail.com'
-            className='hover:underline text-primary-500'
+            href={owner.linkedin}
+            target='_blank'
+            rel='noreferrer'
+            className='text-primary-500 transition-colors hover:text-primary-200 hover:underline'
           >
-            Team Alpha-care
+            {owner.name}
           </a>
           .
         </div>

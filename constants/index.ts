@@ -126,35 +126,42 @@ export const intakeAssistant: VoiceAgentConfig = {
   },
 };
 
+/**
+ * The five wellness areas every checkup is scored on, in the order they are
+ * shown. Exported so the prompt, the schema normalisation, and the feedback page
+ * cannot drift apart.
+ */
+export const HEALTH_CATEGORIES = [
+  "Sleep Quality",
+  "Nutritional Balance",
+  "Stress & Mental Wellness",
+  "Physical Activity",
+  "Vital Signs & Body Metrics",
+] as const;
+
+/**
+ * Deliberately loose about `categoryScores`.
+ *
+ * This was a `z.tuple()` of five `z.literal()`-named objects, which reads
+ * strictly but is the wrong tool for grading a model's output: the whole
+ * checkup was thrown away and no feedback saved if Gemini reordered the five
+ * categories, renamed one ("Stress and Mental Wellness"), or returned four.
+ * A tuple also compiles to JSON Schema `prefixItems`, which Gemini's native
+ * structured output cannot express at all.
+ *
+ * So accept any array of named scores here and reconcile it against
+ * HEALTH_CATEGORIES server side, where a near miss can be corrected instead of
+ * rejected.
+ */
 export const feedbackSchema = z.object({
   totalScore: z.number(),
-  categoryScores: z.tuple([
+  categoryScores: z.array(
     z.object({
-      name: z.literal("Sleep Quality"),
+      name: z.string(),
       score: z.number(),
       comment: z.string(),
-    }),
-    z.object({
-      name: z.literal("Nutritional Balance"),
-      score: z.number(),
-      comment: z.string(),
-    }),
-    z.object({
-      name: z.literal("Stress & Mental Wellness"),
-      score: z.number(),
-      comment: z.string(),
-    }),
-    z.object({
-      name: z.literal("Physical Activity"),
-      score: z.number(),
-      comment: z.string(),
-    }),
-    z.object({
-      name: z.literal("Vital Signs & Body Metrics"),
-      score: z.number(),
-      comment: z.string(),
-    }),
-  ]),
+    })
+  ),
   strengths: z.array(z.string()),
   areasForImprovement: z.array(z.string()),
   finalAssessment: z.string(),

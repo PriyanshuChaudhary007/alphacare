@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { db } from "@/firebase/admin";
 import { getCurrentUser } from "@/lib/actions/auth.action";
-import { GEMINI_MODEL } from "@/lib/gemini";
+import { GEMINI_MODEL, isQuotaError, QUOTA_MESSAGE } from "@/lib/gemini";
 
 const questionsSchema = z.object({
   questions: z.array(z.string()).min(1).max(10),
@@ -81,7 +81,10 @@ export async function createCheckup(params: CheckupParams) {
     return { success: true, checkupId };
   } catch (error) {
     console.error("Failed to create checkup:", error);
-    return { success: false, message: "Failed to create checkup" };
+    return {
+      success: false,
+      message: isQuotaError(error) ? QUOTA_MESSAGE : "Failed to create checkup",
+    };
   }
 }
 
@@ -118,6 +121,9 @@ ${conversation}`,
     return { success: true, checkupId };
   } catch (error) {
     console.error("Failed to create checkup from transcript:", error);
-    return { success: false, message: "Failed to create checkup" };
+    return {
+      success: false,
+      message: isQuotaError(error) ? QUOTA_MESSAGE : "Failed to create checkup",
+    };
   }
 }

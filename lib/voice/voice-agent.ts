@@ -10,11 +10,22 @@ import {
 
 const DEFAULT_VOICE: SpeakOptions = {
   lang: "en-US",
-  rate: 1,
+  // A shade under conversational pace: fast enough not to drone, slow enough
+  // that the synthesiser keeps its sentence intonation. Going lower makes even
+  // a neural voice sound like a machine reading a list.
+  rate: 1.02,
   pitch: 1,
-  // Reasonably natural English voices across Chrome, Edge, and Safari, tried
-  // in order before falling back to whatever matches the language.
-  preferredVoices: ["Google US English", "Samantha", "Microsoft Aria", "Zira"],
+  // Named fallbacks only. pickVoice ranks the browser's installed voices by
+  // quality first, so on Edge the Microsoft Natural (neural) voices win without
+  // being listed here; these are the best of what is left elsewhere.
+  preferredVoices: [
+    "Ava",
+    "Emma",
+    "Jenny",
+    "Aria",
+    "Samantha",
+    "Google US English",
+  ],
 };
 
 /**
@@ -77,6 +88,14 @@ class VoiceAgent {
 
   private fail(message: string): void {
     this.emit("error", new Error(message));
+  }
+
+  /** Single writer for `thinking`, so the UI can never fall out of step with it. */
+  private setThinking(value: boolean): void {
+    if (this.thinking === value) return;
+
+    this.thinking = value;
+    this.emit("thinking", value);
   }
 
   /**
@@ -151,7 +170,7 @@ class VoiceAgent {
 
     cancelSpeech();
     this.speaking = false;
-    this.thinking = false;
+    this.setThinking(false);
 
     return true;
   }
@@ -273,7 +292,7 @@ class VoiceAgent {
       return;
     }
 
-    this.thinking = false;
+    this.setThinking(false);
     await this.say("Sorry, I had trouble answering that. Could you say it again?");
   }
 
@@ -281,7 +300,7 @@ class VoiceAgent {
   private async respond(): Promise<void> {
     const session = this.session;
 
-    this.thinking = true;
+    this.setThinking(true);
     this.stopRecognition();
 
     this.abortController?.abort();
@@ -307,12 +326,28 @@ class VoiceAgent {
         return;
       }
 
+      // The daily model quota is spent. Retrying cannot help, so end the call
+      // with the real reason rather than asking the user to repeat themselves
+      // three times first. `abandon` does not save the transcript, which is the
+      // right outcome here: grading it needs another model call that would hit
+      // the same wall, so there is no feedback to be had until the quota resets.
+      if (response.status === 429) {
+        const data: { error?: string } = await response
+          .json()
+          .catch(() => ({}));
+        this.abandon(
+          data.error ??
+            "The AI service has hit its daily limit. Please try again tomorrow."
+        );
+        return;
+      }
+
       if (!response.ok) {
         await this.turnFailed("The assistant could not respond. Please try again.");
         return;
       }
 
-      const data: { reply?: string } = await response.json();
+      const data: { reply?: string; endCall?: boolean } = await response.json();
       if (session !== this.session) return;
 
       const reply = data.reply?.trim();
@@ -322,8 +357,14 @@ class VoiceAgent {
       }
 
       this.failedTurns = 0;
-      this.thinking = false;
+      this.setThinking(false);
       await this.say(reply);
+
+      // The assistant decided the checkup is over. Hanging up here is what
+      // emits `call-end`, and `call-end` is what saves the transcript — waiting
+      // for the user to press End instead means a finished conversation that
+      // never produces feedback.
+      if (data.endCall && session === this.session) this.stop();
     } catch (error) {
       // An abort means stop() was called; that is not a failure worth showing.
       if (error instanceof Error && error.name === "AbortError") return;
@@ -334,7 +375,7 @@ class VoiceAgent {
       );
     } finally {
       if (session === this.session) {
-        this.thinking = false;
+        this.setThinking(false);
         if (this.active && !this.speaking) this.listen();
       }
     }

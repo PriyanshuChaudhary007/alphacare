@@ -36,6 +36,12 @@ interface VoiceAgentEvents {
   "call-end": () => void;
   "speech-start": () => void;
   "speech-end": () => void;
+  /**
+   * True while the assistant is waiting on a reply from the model. Lets the UI
+   * distinguish "working on it" from "listening to you", which otherwise look
+   * identical and read as the call having died.
+   */
+  thinking: (isThinking: boolean) => void;
   message: (message: VoiceMessage) => void;
   /**
    * The call is over and the microphone is already released. Recoverable

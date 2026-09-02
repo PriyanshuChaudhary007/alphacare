@@ -32,6 +32,17 @@ interface CreateFeedbackParams {
   feedbackId?: string;
 }
 
+/**
+ * One shape for every outcome of createFeedback, so callers can read
+ * `feedbackId` and `message` without narrowing a union first.
+ */
+interface CreateFeedbackResult {
+  success: boolean;
+  feedbackId?: string;
+  /** Present when something went wrong and is safe to show the user. */
+  message?: string;
+}
+
 interface User {
   name: string;
   email: string;

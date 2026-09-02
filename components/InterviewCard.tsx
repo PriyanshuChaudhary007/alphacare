@@ -1,9 +1,21 @@
 /* eslint-disable @next/next/no-img-element */
 import { getFeedbackByInterviewId } from '@/lib/actions/general.action';
+import { cn } from '@/lib/utils';
 import dayjs from 'dayjs';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Button } from './ui/button';
+
+/** Green for healthy, amber for watch, red for needs attention. */
+const scoreTone = (score: number | undefined): string =>
+  score === undefined
+    ? 'text-light-400'
+    : score >= 70
+    ? 'text-success-100'
+    : score >= 40
+    ? 'text-yellow-400'
+    : 'text-destructive-100';
+
 const InterviewCard = async ({
   id,
 
@@ -24,72 +36,76 @@ const InterviewCard = async ({
     feedback?.createdAt || createdAt || Date.now()
   ).format('YYYY-MM-DD');
 
-  const seed = Math.random().toString();
-
-  const getRandomSeed = () => Math.floor(Math.random() * 10000);
-
+  // Derived from the checkup id, not Math.random(): a random seed redrew every
+  // avatar on each render, so the same card never looked the same twice.
+  const seed = id ?? role;
   const avatarURLs = Array.from(
     { length: 3 },
-    () =>
-      `https://api.dicebear.com/7.x/bottts/svg?seed=health-${getRandomSeed()}`
+    (_, index) =>
+      `https://api.dicebear.com/7.x/bottts/svg?seed=health-${seed}-${index}`
   );
 
   return (
-    <div className='card-border w-[360px]  max-sm:w-full min-h-96'>
+    <div className='card-border group w-[360px] min-h-96 max-sm:w-full transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-primary-200/10 focus-within:-translate-y-1'>
       <div className='card-interview'>
         <div>
-          <div className='absolute top-0 right-0 w-fit px-4 py-2 rounded-bl-lg bg-light-600'>
+          <div className='absolute top-0 right-0 w-fit px-4 py-2 rounded-bl-lg bg-light-600 transition-colors group-hover:bg-primary-200 group-hover:text-dark-100'>
             <p className='badge-text'>{normalizedType}</p>
           </div>
 
           <img
             src={`https://api.dicebear.com/7.x/adventurer/svg?seed=${seed}`}
-            alt='avatar'
+            alt={`${role} checkup`}
             width={90}
             height={90}
-            className='rounded-full object-fit size-[90px] bg-black outline hover:shadow-lg transition-transform transform hover:scale-125'
+            className='size-[90px] rounded-full bg-black object-cover outline transition-transform duration-300 group-hover:scale-110'
           />
           <h3 className='mt-5 capitalize'>{role} Checkup</h3>
-          <div className='flex flex-row gap-5 mt-3'>
-            <div className='flex flex-row gap-5 mt-3'>
+          <div className='mt-3 flex flex-row items-center gap-5'>
+            <div className='flex flex-row items-center gap-2'>
               <Image
                 src='/calendar.svg'
-                alt='calander'
+                alt='calendar'
                 width={22}
                 height={22}
               />
               <p>{formattedDate}</p>
             </div>
 
-            <div className='flex flex-row gap-2 items-center mt-3'>
-              <Image src='/star.svg' alt='star' width={22} height={22} />
-              <p>{feedback?.totalScore ?? '---'}/100</p>
+            <div className='flex flex-row items-center gap-2'>
+              <Image src='/star.svg' alt='score' width={22} height={22} />
+              <p className={cn('font-semibold', scoreTone(feedback?.totalScore))}>
+                {feedback?.totalScore ?? '---'}
+                <span className='text-light-400'>/100</span>
+              </p>
             </div>
           </div>
 
           <p className='line-clamp-2 mt-5'>
             {feedback?.finalAssessment ||
-              "You haven't taken the intervview yet. Take it now to improve your skill"}
+              "You haven't taken this checkup yet. Start it to get your wellness score and personalised advice."}
           </p>
         </div>
 
-        <div className='flex flex-row justify-between'>
+        <div className='flex flex-row items-center justify-between'>
           <div className='flex flex-row items-center'>
             {avatarURLs.map((url, index) => (
               <img
                 key={index}
                 src={url}
-                alt={`Health icon ${index + 1}`}
+                alt=''
+                aria-hidden='true'
                 width={40}
                 height={40}
-                className={`rounded-full bg-white border border-gray-300 shadow
-                hover:shadow-lg transition-transform transform hover:scale-110
-                ${index !== 0 ? '-ml-3' : ''}`}
+                className={cn(
+                  'size-10 rounded-full border border-gray-300 bg-white shadow transition-transform duration-300 hover:scale-110 hover:shadow-lg',
+                  index !== 0 && '-ml-3'
+                )}
               />
             ))}
           </div>
 
-          <Button className='btn-primary'>
+          <Button asChild className='btn-primary transition-transform duration-200 hover:scale-105 active:scale-95'>
             <Link
               href={feedback ? `/interview/${id}/feedback` : `/interview/${id}`}
             >

@@ -3,8 +3,8 @@ import { generateText } from "ai";
 import { z } from "zod";
 
 import { getCurrentUser } from "@/lib/actions/auth.action";
-import { GEMINI_MODEL } from "@/lib/gemini";
-import { buildSystemPrompt } from "@/lib/voice/assistants";
+import { GEMINI_MODEL, isQuotaError, QUOTA_MESSAGE } from "@/lib/gemini";
+import { buildSystemPrompt, splitEndCallMarker } from "@/lib/voice/assistants";
 
 // Caps keep a single call from being turned into an unbounded model-quota sink.
 const requestSchema = z.object({
@@ -54,7 +54,9 @@ export async function POST(request: Request) {
       maxTokens: 1500,
     });
 
-    const reply = text.trim();
+    // The model marks the end of the conversation inside its last reply; strip
+    // the marker so it is never spoken, and pass the signal on to the client.
+    const { reply, endCall } = splitEndCallMarker(text);
     if (!reply) {
       return Response.json(
         { success: false, error: "The assistant returned no reply" },
@@ -62,10 +64,21 @@ export async function POST(request: Request) {
       );
     }
 
-    return Response.json({ success: true, reply }, { status: 200 });
+    return Response.json({ success: true, reply, endCall }, { status: 200 });
   } catch (error) {
     // Log the detail server-side; don't return it to the caller.
     console.error("Voice chat turn failed:", error);
+
+    // A spent quota is worth its own status: the client retries a 500 and gives
+    // up only after several turns, which spends more of a quota that is already
+    // gone and blames the user's connection for it.
+    if (isQuotaError(error)) {
+      return Response.json(
+        { success: false, error: QUOTA_MESSAGE },
+        { status: 429 }
+      );
+    }
+
     return Response.json(
       { success: false, error: "Failed to generate a reply" },
       { status: 500 }

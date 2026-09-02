@@ -3,9 +3,49 @@
 import { google } from "@ai-sdk/google";
 import { generateObject } from "ai";
 
-import { feedbackSchema } from "@/constants";
+import { feedbackSchema, HEALTH_CATEGORIES } from "@/constants";
 import { db } from "@/firebase/admin";
-import { GEMINI_MODEL } from "@/lib/gemini";
+import { GEMINI_MODEL, isQuotaError, QUOTA_MESSAGE } from "@/lib/gemini";
+
+const clampScore = (score: number): number =>
+  Number.isFinite(score) ? Math.min(100, Math.max(0, Math.round(score))) : 0;
+
+/** Letters and digits only, so "Stress and Mental Wellness" matches "Stress & Mental Wellness". */
+const categoryKey = (name: string): string =>
+  name.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * Reconciles the model's scores with the five canonical categories.
+ *
+ * Always returns exactly five entries in a fixed order, so the feedback page and
+ * the PDF render the same breakdown every time. A category the model dropped is
+ * kept as an explicit "not covered" row rather than silently vanishing, and one
+ * it invented is discarded.
+ */
+const normalizeCategoryScores = (
+  scores: Array<{ name: string; score: number; comment: string }>
+): Array<{ name: string; score: number; comment: string }> => {
+  const byKey = new Map(scores.map((entry) => [categoryKey(entry.name), entry]));
+
+  return HEALTH_CATEGORIES.map((name) => {
+    const match =
+      byKey.get(categoryKey(name)) ??
+      // Fall back to a partial match ("Sleep" for "Sleep Quality").
+      scores.find(
+        (entry) =>
+          categoryKey(entry.name).includes(categoryKey(name)) ||
+          categoryKey(name).includes(categoryKey(entry.name))
+      );
+
+    return match
+      ? { name, score: clampScore(match.score), comment: match.comment }
+      : {
+          name,
+          score: 0,
+          comment: "This area was not covered during the checkup.",
+        };
+  });
+};
 
 //get all interview by searchind for userid
 export async function getInterviewsByUserId(
@@ -60,8 +100,24 @@ export async function getInterviewsById(id: string): Promise<Interview | null> {
   } as Interview;
 }
 
-export async function createFeedback(params: CreateFeedbackParams) {
+export async function createFeedback(
+  params: CreateFeedbackParams
+): Promise<CreateFeedbackResult> {
   const { interviewId, userId, transcript, feedbackId } = params;
+
+  if (!interviewId || !userId) {
+    console.error("Refusing to save feedback: missing interviewId or userId");
+    return { success: false, message: "This checkup could not be identified." };
+  }
+
+  // Scoring a conversation the patient never took part in produces confident,
+  // invented feedback, which is worse than none at all on a health app.
+  if (!transcript.some((line) => line.role === "user" && line.content.trim())) {
+    return {
+      success: false,
+      message: "There was nothing to review — the checkup had no answers in it.",
+    };
+  }
 
   try {
     const formattedTranscript = transcript
@@ -80,9 +136,10 @@ export async function createFeedback(params: CreateFeedbackParams) {
         finalAssessment,
       },
     } = await generateObject({
-      model: google(GEMINI_MODEL, {
-        structuredOutputs: false,
-      }),
+      // Native structured output: now that categoryScores is a plain array
+      // rather than a tuple, Gemini can enforce the schema itself instead of
+      // being asked for JSON in the prompt and hoping it complies.
+      model: google(GEMINI_MODEL),
       schema: feedbackSchema,
       prompt: `
         You are an AI health consultant analyzing a virtual health checkup conducted via AlphaCare. Your task is to evaluate the patient's wellness using structured health categories. Be thorough and precise in your evaluation. Do not be overly lenient—highlight any concerns or areas that need attention.
@@ -115,8 +172,8 @@ export async function createFeedback(params: CreateFeedbackParams) {
     const feedbackData = {
       interviewId,
       userId,
-      totalScore,
-      categoryScores,
+      totalScore: clampScore(totalScore),
+      categoryScores: normalizeCategoryScores(categoryScores),
       strengths,
       areasForImprovement,
       finalAssessment,
@@ -144,10 +201,17 @@ export async function createFeedback(params: CreateFeedbackParams) {
       feedbackId: feedbackRef.id,
     };
   } catch (error) {
-    console.log("Error Saving Feedback", error);
+    // console.error, not console.log: this is the only trace of a checkup whose
+    // feedback was lost, and it has to be findable in the deployment logs.
+    console.error("Error saving feedback", error);
 
     return {
       success: false,
+      // "Please try again" is wrong advice when the daily quota is spent, and
+      // the retry it invites cannot succeed.
+      message: isQuotaError(error)
+        ? QUOTA_MESSAGE
+        : "We could not analyse this checkup. Please try again.",
     };
   }
 }
