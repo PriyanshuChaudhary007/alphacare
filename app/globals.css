@@ -334,7 +334,43 @@
   }
 
   .interviews-section {
-    @apply flex flex-wrap gap-4 max-lg:flex-col w-full items-stretch;
+    @apply grid w-full items-stretch gap-5;
+    /* An auto-fitting grid fills the row evenly instead of the ragged right
+       edge a fixed-width flex-wrap left behind. min() lets a lone card shrink
+       below the 20rem track floor rather than overflow a narrow viewport. */
+    grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));
+  }
+
+  /* Cards rise in on mount, lightly staggered, so the grid assembles rather
+     than snapping in all at once. `backwards` holds the opening frame during
+     the delay but releases the transform once done, so it never fights the
+     hover lift the cards animate on their own. */
+  .interviews-section > * {
+    animation: cardRise 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .interviews-section > *:nth-child(2) {
+    animation-delay: 0.06s;
+  }
+  .interviews-section > *:nth-child(3) {
+    animation-delay: 0.12s;
+  }
+  .interviews-section > *:nth-child(4) {
+    animation-delay: 0.18s;
+  }
+  .interviews-section > *:nth-child(5) {
+    animation-delay: 0.24s;
+  }
+  .interviews-section > *:nth-child(6) {
+    animation-delay: 0.3s;
+  }
+  .interviews-section > *:nth-child(n + 7) {
+    animation-delay: 0.36s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .interviews-section > * {
+      animation: none;
+    }
   }
 
   .interview-text {
@@ -386,6 +422,10 @@
   animation: fadeIn 0.3s ease-in-out;
 }
 
+@utility animate-chatIn {
+  animation: chatIn 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -394,5 +434,28 @@
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes cardRise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* The help panel grows out of its launcher in the bottom-right corner. */
+@keyframes chatIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }

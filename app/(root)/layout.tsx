@@ -1,5 +1,6 @@
 import Dropdown from '@/components/ui/Dropdown';
 import NavLinks from '@/components/ui/NavLinks';
+import HelpChatbot from '@/components/HelpChatbot';
 import ScrollProgress from '@/components/ScrollProgress';
 import { Separator } from '@/components/ui/separator';
 import { owner } from '@/constants/profile';
@@ -157,6 +158,10 @@ const Layout = async ({ children }: { children: ReactNode }) => {
           .
         </div>
       </footer>
+
+      {/* Floating, minimal in-app help. Root group only, which is fine — the
+          /api/assistant route it talks to requires a signed-in user anyway. */}
+      <HelpChatbot />
     </div>
   );
 };

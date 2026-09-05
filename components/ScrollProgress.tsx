@@ -69,7 +69,9 @@ const ScrollProgress = () => {
         aria-label='Back to top'
         title='Back to top'
         className={cn(
-          'group fixed bottom-6 right-6 z-40 flex size-11 cursor-pointer items-center justify-center rounded-full border border-light-600/40 bg-dark-200/90 text-light-100 shadow-lg shadow-black/40 backdrop-blur transition-all duration-300 ease-out motion-reduce:transition-none',
+          // Bottom-left, because the help chat launcher owns the bottom-right
+          // corner; keeping both there would stack them on top of each other.
+          'group fixed bottom-6 left-6 z-40 flex size-11 cursor-pointer items-center justify-center rounded-full border border-light-600/40 bg-dark-200/90 text-light-100 shadow-lg shadow-black/40 backdrop-blur transition-all duration-300 ease-out motion-reduce:transition-none',
           'hover:border-primary-200 hover:text-primary-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-200',
           isScrolled
             ? 'visible translate-y-0 opacity-100'

@@ -46,8 +46,14 @@ const InterviewCard = async ({
   );
 
   return (
-    <div className='card-border group w-[360px] min-h-96 max-sm:w-full transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-primary-200/10 focus-within:-translate-y-1'>
+    <div className='card-border group relative w-full min-h-96 transition-[transform,box-shadow] duration-300 ease-out will-change-transform hover:-translate-y-1.5 hover:shadow-2xl hover:shadow-primary-200/20 hover:ring-1 hover:ring-primary-200/40 focus-within:-translate-y-1.5 focus-within:ring-1 focus-within:ring-primary-200/40 active:translate-y-0 active:scale-[0.98] active:duration-100'>
       <div className='card-interview'>
+        {/* A light sweeps across the face on hover. pointer-events-none so it
+            never intercepts the button or avatar clicks underneath it. */}
+        <span
+          aria-hidden='true'
+          className='pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/10 to-transparent transition-transform duration-700 ease-out group-hover:translate-x-full'
+        />
         <div>
           <div className='absolute top-0 right-0 w-fit px-4 py-2 rounded-bl-lg bg-light-600 transition-colors group-hover:bg-primary-200 group-hover:text-dark-100'>
             <p className='badge-text'>{normalizedType}</p>
