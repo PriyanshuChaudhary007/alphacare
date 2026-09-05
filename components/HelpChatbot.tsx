@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from '@/lib/utils';
-import { Bot, Send, Sparkles, X } from 'lucide-react';
+import { Send, X } from 'lucide-react';
 import {
   useEffect,
   useRef,
@@ -11,6 +11,32 @@ import {
 } from 'react';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
+
+/**
+ * The chatbot's mark: the navbar logo's speech bubble with a heartbeat running
+ * through it. Sparkles said "generic AI" and nothing about health; this says
+ * "talk to us about your health" and reads as a sibling of /logo.svg.
+ *
+ * Drawn to lucide's conventions (24 grid, 2px stroke, round caps, currentColor)
+ * so it sits correctly beside the other icons, and pared back to four vertices
+ * so the pulse still reads at the 18px header size.
+ */
+const PulseBubble = ({ size = 24 }: { size?: number }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox='0 0 24 24'
+    fill='none'
+    stroke='currentColor'
+    strokeWidth={2}
+    strokeLinecap='round'
+    strokeLinejoin='round'
+    aria-hidden='true'
+  >
+    <path d='M7.9 20A9 9 0 1 0 4 16.1L2 22Z' />
+    <path d='M7.5 12h2.2l1.2-2.5 1.6 5 1.3-2.5h2.5' />
+  </svg>
+);
 
 // Seeded into the thread so the panel is never empty, but filtered out of what
 // the model sees — it only ever gets the real turns.
@@ -135,7 +161,7 @@ const HelpChatbot = () => {
           {/* Header */}
           <div className='flex items-center gap-3 border-b border-light-600/20 bg-dark-200/60 px-4 py-3'>
             <span className='flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-200 text-dark-100'>
-              <Bot size={18} aria-hidden='true' />
+              <PulseBubble size={18} />
             </span>
             <div className='flex-1'>
               <p className='text-sm font-semibold text-light-100'>
@@ -250,7 +276,7 @@ const HelpChatbot = () => {
           <span className='absolute inline-flex size-full animate-ping rounded-full bg-primary-200 opacity-30' />
         )}
         <span className='relative'>
-          {open ? <X size={24} /> : <Sparkles size={24} />}
+          {open ? <X size={24} /> : <PulseBubble size={26} />}
         </span>
       </button>
     </div>
