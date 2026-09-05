@@ -1,11 +1,15 @@
 "use server";
 
-import { google } from "@ai-sdk/google";
 import { generateObject } from "ai";
 
 import { feedbackSchema, HEALTH_CATEGORIES } from "@/constants";
 import { db } from "@/firebase/admin";
-import { GEMINI_MODEL, isQuotaError, QUOTA_MESSAGE } from "@/lib/gemini";
+import {
+  isQuotaError,
+  QUOTA_MESSAGE,
+  withModelFallback,
+} from "@/lib/model";
+
 
 const clampScore = (score: number): number =>
   Number.isFinite(score) ? Math.min(100, Math.max(0, Math.round(score))) : 0;
@@ -135,13 +139,16 @@ export async function createFeedback(
         areasForImprovement,
         finalAssessment,
       },
-    } = await generateObject({
-      // Native structured output: now that categoryScores is a plain array
-      // rather than a tuple, Gemini can enforce the schema itself instead of
-      // being asked for JSON in the prompt and hoping it complies.
-      model: google(GEMINI_MODEL),
-      schema: feedbackSchema,
-      prompt: `
+    } = await withModelFallback((model) =>
+      generateObject({
+        // Native structured output: now that categoryScores is a plain array
+        // rather than a tuple, Gemini can enforce the schema itself instead of
+        // being asked for JSON in the prompt and hoping it complies. The Groq
+        // fallback cannot constrain decoding, so there the schema travels in
+        // the prompt and is validated on the way back instead.
+        model,
+        schema: feedbackSchema,
+        prompt: `
         You are an AI health consultant analyzing a virtual health checkup conducted via AlphaCare. Your task is to evaluate the patient's wellness using structured health categories. Be thorough and precise in your evaluation. Do not be overly lenient—highlight any concerns or areas that need attention.
 
       Transcript:
@@ -165,9 +172,10 @@ export async function createFeedback(
       - This is a voice conversation, so keep your responses short, like in a real conversation. Don't ramble for too long.
 
         `,
-      system:
-        "You are a professional AI consultant doctor analyzing a Health checkup. Your task is to evaluate the candidate based on structured categories and give recommended precautions and medicines. Be thorough and detailed in your analysis. Don't be lenient with the candidate. If there are mistakes or areas for improvement, point them out.",
-    });
+        system:
+          "You are a professional AI consultant doctor analyzing a Health checkup. Your task is to evaluate the candidate based on structured categories and give recommended precautions and medicines. Be thorough and detailed in your analysis. Don't be lenient with the candidate. If there are mistakes or areas for improvement, point them out.",
+      })
+    );
 
     const feedbackData = {
       interviewId,

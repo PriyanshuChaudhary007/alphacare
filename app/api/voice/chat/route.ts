@@ -1,10 +1,10 @@
-import { google } from "@ai-sdk/google";
 import { generateText } from "ai";
 import { z } from "zod";
 
 import { getCurrentUser } from "@/lib/actions/auth.action";
-import { GEMINI_MODEL, isQuotaError, QUOTA_MESSAGE } from "@/lib/gemini";
+import { isQuotaError, QUOTA_MESSAGE, withModelFallback } from "@/lib/model";
 import { buildSystemPrompt, splitEndCallMarker } from "@/lib/voice/assistants";
+
 
 // Caps keep a single call from being turned into an unbounded model-quota sink.
 const requestSchema = z.object({
@@ -42,17 +42,20 @@ export async function POST(request: Request) {
 
     const { assistantId, variables, messages } = parsed.data;
 
-    const { text } = await generateText({
-      model: google(GEMINI_MODEL),
-      system: buildSystemPrompt(assistantId, variables),
-      messages: messages.map(({ role, content }) => ({ role, content })),
-      // Gemini 3.x reasons before answering and charges the thinking tokens
-      // against this budget: a measured turn spent ~440 tokens thinking to
-      // produce a 40-token reply, and a 300-token cap cut replies off
-      // mid-sentence with finishReason MAX_TOKENS. The spoken answer stays
-      // short because the system prompt says so, not because of this number.
-      maxTokens: 1500,
-    });
+    const { text } = await withModelFallback((model) =>
+      generateText({
+        model,
+        system: buildSystemPrompt(assistantId, variables),
+        messages: messages.map(({ role, content }) => ({ role, content })),
+        // Gemini 3.x reasons before answering and charges the thinking tokens
+        // against this budget: a measured turn spent ~440 tokens thinking to
+        // produce a 40-token reply, and a 300-token cap cut replies off
+        // mid-sentence with finishReason MAX_TOKENS. The spoken answer stays
+        // short because the system prompt says so, not because of this number.
+        maxTokens: 1500,
+      })
+    );
+
 
     // The model marks the end of the conversation inside its last reply; strip
     // the marker so it is never spoken, and pass the signal on to the client.

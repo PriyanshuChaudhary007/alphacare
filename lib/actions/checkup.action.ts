@@ -1,12 +1,12 @@
 "use server";
 
-import { google } from "@ai-sdk/google";
 import { generateObject } from "ai";
 import { z } from "zod";
 
 import { db } from "@/firebase/admin";
 import { getCurrentUser } from "@/lib/actions/auth.action";
-import { GEMINI_MODEL, isQuotaError, QUOTA_MESSAGE } from "@/lib/gemini";
+import { isQuotaError, QUOTA_MESSAGE, withModelFallback } from "@/lib/model";
+
 
 const questionsSchema = z.object({
   questions: z.array(z.string()).min(1).max(10),
@@ -39,10 +39,11 @@ const randomAvatarURL = () =>
 async function saveCheckup(params: CheckupParams, userId: string) {
   const { type, role, level, techstack } = params;
 
-  const { object } = await generateObject({
-    model: google(GEMINI_MODEL),
-    schema: questionsSchema,
-    prompt: `You are a virtual health consultant for the AlphaCare app.
+  const { object } = await withModelFallback((model) =>
+    generateObject({
+      model,
+      schema: questionsSchema,
+      prompt: `You are a virtual health consultant for the AlphaCare app.
     Please generate a personalized health checkup questionnaire.
     The checkup focus is: ${type} (e.g., Physical, Mental, Lifestyle).
     The key concern or focus area is: ${role} (e.g., Heart, Stress, Sleep, Nutrition).
@@ -51,7 +52,9 @@ async function saveCheckup(params: CheckupParams, userId: string) {
 
     Kindly create a list of 5 important and relevant questions to better understand the patient's condition.
     The questions will be read aloud by a voice assistant, so avoid "/" or "*" or any characters that may disrupt voice rendering.`,
-  });
+    })
+  );
+
 
   const doc = await db.collection("interviews").add({
     role,
@@ -106,16 +109,19 @@ export async function createCheckupFromTranscript(transcript: VoiceMessage[]) {
       .map((message) => `${message.role}: ${message.content}`)
       .join("\n");
 
-    const { object } = await generateObject({
-      model: google(GEMINI_MODEL),
-      schema: intakeSchema,
-      prompt: `Below is a voice intake conversation for a health checkup app.
+    const { object } = await withModelFallback((model) =>
+      generateObject({
+        model,
+        schema: intakeSchema,
+        prompt: `Below is a voice intake conversation for a health checkup app.
 Extract the four checkup parameters the patient gave. Infer the closest sensible
 value when an answer is loosely worded, and use "Medium" for urgency if it never
 came up. Leave the symptom tags empty if the patient gave none.
 
 ${conversation}`,
-    });
+      })
+    );
+
 
     const checkupId = await saveCheckup(object, user.id);
     return { success: true, checkupId };
