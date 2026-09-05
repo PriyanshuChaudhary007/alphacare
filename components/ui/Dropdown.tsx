@@ -1,287 +1,254 @@
+/* eslint-disable @next/next/no-img-element */
 'use client';
 
 import { signOut } from '@/lib/actions/auth.action';
+import { cn } from '@/lib/utils';
+import {
+  ChevronDown,
+  LayoutDashboard,
+  Loader2,
+  LogOut,
+  Stethoscope,
+  UserRound,
+} from 'lucide-react';
 import Link from 'next/link';
-import { IoMdExit } from 'react-icons/io';
-import styled from 'styled-components';
+import { usePathname, useRouter } from 'next/navigation';
+import {
+  type KeyboardEvent,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+} from 'react';
 
-const Checkbox = () => {
+/** Menu destinations, in the order they are listed. */
+const MENU_LINKS = [
+  { href: '/', label: 'Dashboard', Icon: LayoutDashboard },
+  { href: '/interview', label: 'New checkup', Icon: Stethoscope },
+  { href: '/myprofile', label: 'Your profile', Icon: UserRound },
+] as const;
+
+const Dropdown = ({ user }: { user: User }) => {
+  const router = useRouter();
+  const pathname = usePathname();
+
+  const [open, setOpen] = useState(false);
+  const [isSigningOut, startSignOut] = useTransition();
+
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  // Closing on navigation matters because the panel outlives the click: the
+  // links are client-side, so without this it stays open over the new page.
+  useEffect(() => setOpen(false), [pathname]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (!wrapperRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [open]);
+
+  /** The menu's focusable rows, in DOM order. */
+  const items = (): HTMLElement[] =>
+    Array.from(panelRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+
+  const focusItem = (index: number) => {
+    const all = items();
+    if (all.length === 0) return;
+
+    // Wrap around, so holding one arrow key cycles instead of dead-ending.
+    all[(index + all.length) % all.length]?.focus();
+  };
+
+  /** Arrow, Home, End and Escape, as a menu is expected to behave. */
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const all = items();
+    const current = all.indexOf(document.activeElement as HTMLElement);
+
+    switch (event.key) {
+      case 'Escape':
+        event.preventDefault();
+        setOpen(false);
+        // Send focus back where it came from, or it lands on <body> and the
+        // next Tab starts again from the top of the page.
+        triggerRef.current?.focus();
+        break;
+      case 'ArrowDown':
+        event.preventDefault();
+        if (!open) {
+          setOpen(true);
+          break;
+        }
+        focusItem(current + 1);
+        break;
+      case 'ArrowUp':
+        event.preventDefault();
+        if (!open) {
+          setOpen(true);
+          break;
+        }
+        focusItem(current - 1);
+        break;
+      case 'Home':
+        if (!open) break;
+        event.preventDefault();
+        focusItem(0);
+        break;
+      case 'End':
+        if (!open) break;
+        event.preventDefault();
+        focusItem(all.length - 1);
+        break;
+    }
+  };
+
+  const handleSignOut = () =>
+    startSignOut(async () => {
+      await signOut();
+      // signOut only clears the cookie; nothing navigates on its own, and the
+      // dashboard would keep rendering stale data until something did.
+      router.replace('/sign-in');
+    });
+
+  const avatarURL = `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.id}`;
+
   return (
-    <StyledWrapper className='mr-7  md:block'>
-      <label className='popup'>
-        <input type='checkbox' />
-        <div className='burger' tabIndex={0}>
-          <span />
-          <span />
-          <span />
-        </div>
-        <nav className='popup-window'>
-          <legend>Menu</legend>
-          <ul>
-            <li>
-              <Link href='/myprofile'>
-                <button>
-                  <svg
-                    strokeLinejoin='round'
-                    strokeLinecap='round'
-                    strokeWidth={2}
-                    stroke='currentColor'
-                    fill='none'
-                    viewBox='0 0 24 24'
-                    height={14}
-                    width={14}
-                    xmlns='http://www.w3.org/2000/svg'
-                  >
-                    <path d='M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2' />
-                    <circle r={4} cy={7} cx={9} />
-                    <path d='M23 21v-2a4 4 0 0 0-3-3.87' />
-                    <path d='M16 3.13a4 4 0 0 1 0 7.75' />
-                  </svg>
-                  <span>Profile</span>
-                </button>
-              </Link>
-            </li>
+    <div ref={wrapperRef} className='relative' onKeyDown={onKeyDown}>
+      <button
+        ref={triggerRef}
+        type='button'
+        onClick={() => setOpen((wasOpen) => !wasOpen)}
+        // The avatar is decorative and the name is hidden on small screens, so
+        // without this the button has no accessible name on a phone.
+        aria-label={`Account menu for ${user.name}`}
+        aria-haspopup='menu'
+        aria-expanded={open}
+        aria-controls='user-menu'
+        className={cn(
+          'group flex cursor-pointer items-center gap-2.5 rounded-full border py-1.5 pl-1.5 pr-3 transition-all duration-200',
+          'hover:border-primary-200/60 hover:bg-dark-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-200',
+          open
+            ? 'border-primary-200/60 bg-dark-200'
+            : 'border-light-600/30 bg-dark-200/50'
+        )}
+      >
+        <span className='relative shrink-0'>
+          <img
+            src={avatarURL}
+            alt=''
+            aria-hidden='true'
+            width={32}
+            height={32}
+            className='size-8 rounded-full bg-black object-cover transition-transform duration-300 group-hover:scale-110'
+          />
+          {/* Signed-in marker. Decorative: the name beside it already says who. */}
+          <span className='absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-dark-100 bg-success-100' />
+        </span>
 
-            <li>
-              <form
-                action={async () => {
-                  await signOut();
-                }}
-              >
-                <button type='submit' className='flex items-center gap-2'>
-                  <IoMdExit />
-                  <span>Sign Out</span>
-                </button>
-              </form>
-            </li>
-          </ul>
-        </nav>
-      </label>
-    </StyledWrapper>
+        <span className='hidden max-w-[10rem] truncate text-sm font-medium text-light-100 sm:block'>
+          {user.name}
+        </span>
+
+        <ChevronDown
+          size={16}
+          aria-hidden='true'
+          className={cn(
+            'shrink-0 text-light-400 transition-transform duration-200 group-hover:text-primary-200',
+            open && 'rotate-180 text-primary-200'
+          )}
+        />
+      </button>
+
+      {/*
+        Kept mounted so it can animate out as well as in. `invisible` (rather
+        than `hidden`) is what takes the rows out of the tab order while closed.
+        Anchored right: the old menu opened leftwards from the trigger and hung
+        off the edge of the navbar.
+      */}
+      <div
+        ref={panelRef}
+        id='user-menu'
+        role='menu'
+        aria-label='Account menu'
+        aria-hidden={!open}
+        className={cn(
+          'absolute right-0 top-[calc(100%+0.625rem)] z-50 w-60 origin-top-right rounded-2xl border border-light-600/30 bg-dark-200/95 p-2 shadow-2xl shadow-black/50 backdrop-blur-md',
+          'transition-all duration-200 ease-out motion-reduce:transition-none',
+          open
+            ? 'visible translate-y-0 scale-100 opacity-100'
+            : 'invisible -translate-y-1 scale-95 opacity-0'
+        )}
+      >
+        <div className='flex flex-col gap-0.5 border-b border-light-600/20 px-3 pb-3 pt-2'>
+          <p className='truncate text-sm font-semibold text-light-100'>
+            {user.name}
+          </p>
+          <p className='truncate text-xs text-light-400'>{user.email}</p>
+        </div>
+
+        <ul className='flex list-none flex-col gap-1 !pl-0 py-2'>
+          {MENU_LINKS.map(({ href, label, Icon }) => {
+            const isActive =
+              href === '/' ? pathname === '/' : pathname.startsWith(href);
+
+            return (
+              <li key={href}>
+                <Link
+                  href={href}
+                  role='menuitem'
+                  aria-current={isActive ? 'page' : undefined}
+                  className={cn(
+                    'group/row flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-all duration-200',
+                    'hover:bg-light-800 hover:pl-4 focus-visible:bg-light-800 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary-200',
+                    isActive
+                      ? 'bg-light-800/60 text-primary-200'
+                      : 'text-light-100'
+                  )}
+                >
+                  <Icon
+                    size={16}
+                    aria-hidden='true'
+                    className='shrink-0 transition-transform duration-200 group-hover/row:scale-110'
+                  />
+                  {label}
+                  {isActive && (
+                    <span className='ml-auto size-1.5 rounded-full bg-primary-200' />
+                  )}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className='border-t border-light-600/20 pt-2'>
+          <button
+            type='button'
+            role='menuitem'
+            onClick={handleSignOut}
+            disabled={isSigningOut}
+            className='group/row flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-sm text-light-100 transition-all duration-200 hover:bg-destructive-200/20 hover:pl-4 hover:text-destructive-100 focus-visible:bg-destructive-200/20 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-destructive-100 disabled:cursor-wait disabled:opacity-60'
+          >
+            {isSigningOut ? (
+              <Loader2 size={16} aria-hidden='true' className='shrink-0 animate-spin' />
+            ) : (
+              <LogOut
+                size={16}
+                aria-hidden='true'
+                className='shrink-0 transition-transform duration-200 group-hover/row:translate-x-0.5'
+              />
+            )}
+            {isSigningOut ? 'Signing out…' : 'Sign out'}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 };
 
-const StyledWrapper = styled.div`
-  /* The design is inspired from the mockapi.io */
-
-  .popup {
-    --burger-line-width: 1.125em;
-    --burger-line-height: 0.125em;
-    --burger-offset: 0.625em;
-    --burger-bg: rgba(0, 0, 0, 0.15);
-    --burger-color: #fff;
-    --burger-line-border-radius: 0.1875em;
-    --burger-diameter: 2.125em;
-    --burger-btn-border-radius: calc(var(--burger-diameter) / 2);
-    --burger-line-transition: 0.3s;
-    --burger-transition: all 0.1s ease-in-out;
-    --burger-hover-scale: 1.1;
-    --burger-active-scale: 0.95;
-    --burger-enable-outline-color: var(--burger-bg);
-    --burger-enable-outline-width: 0.125em;
-    --burger-enable-outline-offset: var(--burger-enable-outline-width);
-    /* nav */
-    --nav-padding-x: 0.25em;
-    --nav-padding-y: 0.625em;
-    --nav-border-radius: 0.375em;
-    --nav-border-color: #000;
-    --nav-border-width: 0.0625em;
-    --nav-shadow-color: rgba(0, 0, 0, 0.2);
-    --nav-shadow-width: 0 1px 5px;
-    --nav-bg: #000;
-    --nav-font-family: Menlo, Roboto Mono, monospace;
-    --nav-default-scale: 0.8;
-    --nav-active-scale: 1;
-    --nav-position-left: 0;
-    --nav-position-right: unset;
-    /* if you want to change sides just switch one property */
-    /* from properties to "unset" and the other to 0 */
-    /* title */
-    --nav-title-size: 0.625em;
-    --nav-title-color: #fff;
-    --nav-title-padding-x: 1rem;
-    --nav-title-padding-y: 0.25em;
-    /* nav button */
-    --nav-button-padding-x: 1rem;
-    --nav-button-padding-y: 0.375em;
-    --nav-button-border-radius: 0.375em;
-    --nav-button-font-size: 12px;
-    --nav-button-hover-bg: #1b263b;
-    --nav-button-hover-text-color: #fff;
-    --nav-button-distance: 0.875em;
-    /* underline */
-    --underline-border-width: 0.0625em;
-    --underline-border-color: #ccc;
-    --underline-margin-y: 0.3125em;
-  }
-
-  /* popup settings 👆 */
-
-  .popup {
-    display: inline-block;
-    text-rendering: optimizeLegibility;
-    position: relative;
-  }
-
-  .popup input {
-    display: none;
-  }
-
-  .burger {
-    display: flex;
-    position: relative;
-    align-items: center;
-    justify-content: center;
-    background: var(--burger-bg);
-    width: var(--burger-diameter);
-    height: var(--burger-diameter);
-    border-radius: var(--burger-btn-border-radius);
-    border: none;
-    cursor: pointer;
-    overflow: hidden;
-    transition: var(--burger-transition);
-    outline: var(--burger-enable-outline-width) solid transparent;
-    outline-offset: 0;
-  }
-
-  .burger span {
-    height: var(--burger-line-height);
-    width: var(--burger-line-width);
-    background: var(--burger-color);
-    border-radius: var(--burger-line-border-radius);
-    position: absolute;
-    transition: var(--burger-line-transition);
-  }
-
-  .burger span:nth-child(1) {
-    top: var(--burger-offset);
-  }
-
-  .burger span:nth-child(2) {
-    bottom: var(--burger-offset);
-  }
-
-  .burger span:nth-child(3) {
-    top: 50%;
-    transform: translateY(-50%);
-  }
-
-  .popup-window {
-    transform: scale(var(--nav-default-scale));
-    visibility: hidden;
-    opacity: 0;
-    position: absolute;
-    padding: var(--nav-padding-y) var(--nav-padding-x);
-    background: var(--nav-bg);
-    font-family: var(--nav-font-family);
-    color: var(--nav-text-color);
-    border-radius: var(--nav-border-radius);
-    box-shadow: var(--nav-shadow-width) var(--nav-shadow-color);
-    border: var(--nav-border-width) solid var(--nav-border-color);
-    top: calc(
-      var(--burger-diameter) + var(--burger-enable-outline-width) +
-        var(--burger-enable-outline-offset)
-    );
-    left: var(--nav-position-left);
-    right: var(--nav-position-right);
-    transition: var(--burger-transition);
-  }
-
-  .popup-window legend {
-    padding: var(--nav-title-padding-y) var(--nav-title-padding-x);
-    margin: 0;
-    color: var(--nav-title-color);
-    font-size: var(--nav-title-size);
-    text-transform: uppercase;
-  }
-
-  .popup-window ul {
-    margin: 0;
-    padding: 0;
-    list-style-type: none;
-  }
-
-  .popup-window ul button {
-    outline: none;
-    width: 100%;
-    border: none;
-    background: none;
-    display: flex;
-    align-items: center;
-    color: var(--burger-color);
-    font-size: var(--nav-button-font-size);
-    padding: var(--nav-button-padding-y) var(--nav-button-padding-x);
-    white-space: nowrap;
-    border-radius: var(--nav-button-border-radius);
-    cursor: pointer;
-    column-gap: var(--nav-button-distance);
-  }
-
-  .popup-window ul li:nth-child(1) svg,
-  .popup-window ul li:nth-child(2) svg {
-    color: white;
-  }
-
-  .popup-window ul li:nth-child(4) svg,
-  .popup-window ul li:nth-child(5) svg {
-    color: white;
-  }
-
-  .popup-window ul li:nth-child(7) svg {
-    color: white;
-  }
-
-  .popup-window hr {
-    margin: var(--underline-margin-y) 0;
-    border: none;
-    border-bottom: var(--underline-border-width) solid
-      var(--underline-border-color);
-  }
-
-  /* actions */
-
-  .popup-window ul button:hover,
-  .popup-window ul button:focus-visible,
-  .popup-window ul button:hover svg,
-  .popup-window ul button:focus-visible svg {
-    color: var(--nav-button-hover-text-color);
-    background: var(--nav-button-hover-bg);
-  }
-
-  .burger:hover {
-    transform: scale(var(--burger-hover-scale));
-  }
-
-  .burger:active {
-    transform: scale(var(--burger-active-scale));
-  }
-
-  .burger:focus:not(:hover) {
-    outline-color: var(--burger-enable-outline-color);
-    outline-offset: var(--burger-enable-outline-offset);
-  }
-
-  .popup input:checked + .burger span:nth-child(1) {
-    top: 50%;
-    transform: translateY(-50%) rotate(45deg);
-  }
-
-  .popup input:checked + .burger span:nth-child(2) {
-    bottom: 50%;
-    transform: translateY(50%) rotate(-45deg);
-  }
-
-  .popup input:checked + .burger span:nth-child(3) {
-    transform: translateX(
-      calc(var(--burger-diameter) * -1 - var(--burger-line-width))
-    );
-  }
-
-  .popup input:checked ~ nav {
-    transform: scale(var(--nav-active-scale));
-    visibility: visible;
-    opacity: 1;
-  }
-`;
-
-export default Checkbox;
+export default Dropdown;

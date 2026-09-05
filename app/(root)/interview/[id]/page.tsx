@@ -2,6 +2,7 @@
 import Agent from '@/components/Agent';
 import { getCurrentUser } from '@/lib/actions/auth.action';
 import { getInterviewsById } from '@/lib/actions/general.action';
+import { cn } from '@/lib/utils';
 import { redirect } from 'next/navigation';
 
 const page = async ({ params }: RouteParams) => {
@@ -11,54 +12,55 @@ const page = async ({ params }: RouteParams) => {
   if (!user) redirect('/sign-in');
 
   const interview = await getInterviewsById(id);
-
   if (!interview) redirect('/');
 
-  const seed = Math.random().toString();
-
-  const getRandomSeed = () => Math.floor(Math.random() * 10000);
-
+  // Seeded from the checkup, not Math.random(): random seeds redrew every face
+  // on each render, so the same checkup never looked the same twice.
   const avatarURLs = Array.from(
     { length: 3 },
-    () =>
-      `https://api.dicebear.com/7.x/bottts/svg?seed=health-${getRandomSeed()}`
+    (_, index) =>
+      `https://api.dicebear.com/7.x/bottts/svg?seed=health-${id}-${index}`
   );
 
   return (
     <>
-      <div className='flex flex-row gap-4 justify-between mb-5'>
-        <div className='flex flex-row gap-4 items-center '>
-          <div className='flex flex-row gap-4'>
-            <img
-              src={`https://api.dicebear.com/7.x/adventurer/svg?seed=${seed}`}
-              alt='avatar'
-              width={20}
-              height={20}
-              className='rounded-full object-fit size-[90px] bg-black outline hover:shadow-lg transition-transform transform hover:scale-125'
-            />
+      <div className='mb-6 flex flex-wrap items-center justify-between gap-4'>
+        <div className='flex items-center gap-4'>
+          <img
+            src={`https://api.dicebear.com/7.x/adventurer/svg?seed=${id}`}
+            alt=''
+            aria-hidden='true'
+            width={72}
+            height={72}
+            className='size-[72px] shrink-0 rounded-full bg-black object-cover outline transition-transform duration-300 hover:scale-110 hover:shadow-lg'
+          />
 
-            <h3 className='capitalize justify-center text-center mt-7'>
-              {' '}
-              {interview.role} Checkup
-            </h3>
+          <div className='flex flex-col gap-1'>
+            <h3 className='capitalize'>{interview.role} Checkup</h3>
+            <p className='text-sm text-light-400'>
+              {interview.questions?.length ?? 0} questions · about 3 minutes
+            </p>
           </div>
-          <div className='flex flex-row items-center'>
+
+          <div className='flex items-center max-sm:hidden'>
             {avatarURLs.map((url, index) => (
               <img
-                key={index}
+                key={url}
                 src={url}
-                alt={`Health icon ${index + 1}`}
-                width={30}
-                height={30}
-                className={`rounded-full bg-white border border-gray-300 shadow
-                hover:shadow-lg transition-transform transform hover:scale-110
-                ${index !== 0 ? '-ml-3' : ''}`}
+                alt=''
+                aria-hidden='true'
+                width={32}
+                height={32}
+                className={cn(
+                  'size-8 rounded-full border border-gray-300 bg-white shadow transition-transform duration-300 hover:z-10 hover:scale-110 hover:shadow-lg',
+                  index !== 0 && '-ml-3'
+                )}
               />
             ))}
           </div>
         </div>
 
-        <p className='bg-dark-200 px-4 py-2 rounded-lg capitalize h-[40px] w-auto mt-7'>
+        <p className='rounded-full border border-primary-200/40 bg-dark-200 px-4 py-2 text-sm capitalize text-primary-200'>
           {interview.type}
         </p>
       </div>

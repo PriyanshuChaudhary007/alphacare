@@ -1,4 +1,6 @@
 import Dropdown from '@/components/ui/Dropdown';
+import NavLinks from '@/components/ui/NavLinks';
+import ScrollProgress from '@/components/ScrollProgress';
 import { Separator } from '@/components/ui/separator';
 import { owner } from '@/constants/profile';
 import { Github, Linkedin, Mail, Phone } from 'lucide-react';
@@ -7,25 +9,35 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ReactNode } from 'react';
 
-import { isAuthenticated } from '@/lib/actions/auth.action';
+import { getCurrentUser } from '@/lib/actions/auth.action';
 const Layout = async ({ children }: { children: ReactNode }) => {
-  const isUserAuthenticated = await isAuthenticated();
-  if (!isUserAuthenticated) redirect('/sign-in');
+  // The account menu needs the name, email and id to render, and
+  // `isAuthenticated` was only a boolean wrapper around this same call.
+  const user = await getCurrentUser();
+  if (!user) redirect('/sign-in');
 
   return (
     <div className='root-layout'>
+      <ScrollProgress />
+
       {/* Navbar */}
-      <nav className='sticky top-0 z-40 flex items-center justify-between rounded-b-2xl border-b border-light-600/20 bg-dark-100/70 px-6 py-4 shadow-sm backdrop-blur'>
+      <nav className='sticky top-0 z-40 flex items-center justify-between gap-4 rounded-b-2xl border-b border-light-600/20 bg-dark-100/70 px-6 py-4 shadow-sm backdrop-blur'>
         <Link
           href='/'
-          className='flex items-center gap-2 transition-opacity hover:opacity-80'
+          className='group flex shrink-0 items-center gap-2 rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-200'
         >
-          <Image src='/logo.svg' alt='Alpha-Care logo' width={38} height={32} />
+          <Image
+            src='/logo.svg'
+            alt='Alpha-Care logo'
+            width={38}
+            height={32}
+            className='transition-transform duration-300 group-hover:rotate-[-8deg] group-hover:scale-110'
+          />
           <h2 className='text-xl font-semibold text-primary'>Alpha-Care</h2>
         </Link>
 
-        <div className='flex items-center gap-4 '></div>
-        <Dropdown />
+        <NavLinks />
+        <Dropdown user={user} />
       </nav>
       {/* Page Content */}
       <main className='p-6'>{children}</main>
